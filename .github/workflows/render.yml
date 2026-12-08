@@ -64,12 +64,22 @@ jobs:
           mkdir -p out
           npx remotion render Opening out/opening.mp4 $ARGS
 
-      - name: 校验产物
+      # ffprobe 只用来打印规格，不该影响交付。
+      # 注意：GitHub 的 ubuntu runner 没有预装 ffprobe，
+      # 这里优先用 Remotion 自带的那份，找不到就跳过，绝不因此失败。
+      - name: 校验产物（不阻断）
         run: |
           ls -lh out/opening.mp4
-          ffprobe -v error -show_entries \
-            stream=codec_name,width,height,r_frame_rate:format=duration,size \
-            -of compact out/opening.mp4
+          FFPROBE="$(find node_modules/.pnpm -name ffprobe -type f 2>/dev/null | head -1)"
+          if [ -n "$FFPROBE" ]; then
+            LIBDIR="$(dirname "$FFPROBE")"
+            echo "用 Remotion 自带 ffprobe: $FFPROBE"
+            LD_LIBRARY_PATH="$LIBDIR:${LD_LIBRARY_PATH:-}" "$FFPROBE" -v error \
+              -show_entries stream=codec_name,width,height,r_frame_rate:format=duration,size \
+              -of compact out/opening.mp4 || echo "（ffprobe 读取失败，不影响交付）"
+          else
+            echo "（没找到 ffprobe，跳过规格检查；文件存在即视为成功）"
+          fi
 
       - name: 上传成片（可在 Actions 页面下载）
         uses: actions/upload-artifact@v4
