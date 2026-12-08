@@ -33,10 +33,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 注意：不要加 cache: 'npm'。
+      # 它要求仓库里有 package-lock.json / yarn.lock，
+      # 本项目没有（依赖由 npm install 现场解析），加了会直接报
+      # "Dependencies lock file is not found" 并在这一步失败。
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
       - name: 安装中文字体
         run: |
