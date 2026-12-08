@@ -1,0 +1,76 @@
+name: Render Opening
+
+# 在 GitHub 的免费 Linux 机器上渲染，不用自己的电脑/手机。
+# 用法：仓库页面 → Actions → Render Opening → Run workflow
+on:
+  workflow_dispatch:
+    inputs:
+      concurrency:
+        description: '并发数（2 核机器建议 2–4）'
+        required: false
+        default: '4'
+      scale:
+        description: '分辨率缩放（1 = 1080p，0.5 = 540p 预览）'
+        required: false
+        default: '1'
+      frames:
+        description: '只渲染某段（留空=全片；例：0-63）'
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'remotion.config.ts'
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: 安装中文字体
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk
+
+      - name: 安装依赖
+        run: npm install --no-audit --no-fund
+
+      - name: 渲染前体检
+        run: bash preflight.sh .
+
+      - name: 渲染
+        env:
+          CONC: ${{ inputs.concurrency || '4' }}
+          SCALE: ${{ inputs.scale || '1' }}
+          FRAMES: ${{ inputs.frames || '' }}
+        run: |
+          ARGS="--concurrency=$CONC"
+          [ "$SCALE" != "1" ] && ARGS="$ARGS --scale=$SCALE"
+          [ -n "$FRAMES" ] && ARGS="$ARGS --frames=$FRAMES"
+          mkdir -p out
+          npx remotion render Opening out/opening.mp4 $ARGS
+
+      - name: 校验产物
+        run: |
+          ls -lh out/opening.mp4
+          ffprobe -v error -show_entries \
+            stream=codec_name,width,height,r_frame_rate:format=duration,size \
+            -of compact out/opening.mp4
+
+      - name: 上传成片（可在 Actions 页面下载）
+        uses: actions/upload-artifact@v4
+        with:
+          name: opening-mp4
+          path: out/opening.mp4
+          retention-days: 30
